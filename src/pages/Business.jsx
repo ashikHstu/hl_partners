@@ -1,10 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import {
-  addDoc, arrayUnion, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc,
-} from "firebase/firestore";
 import { ArrowDownToLine, ArrowLeft, ArrowUpFromLine, Check, Copy, Link2, Plus, Trash2 } from "lucide-react";
-import { db } from "../firebase";
+import { store } from "../data";
 import { useAuth } from "../auth";
 import { calc, money } from "../lib";
 import Modal from "../Modal";
@@ -25,13 +22,12 @@ function Entry({ kind, biz, code, user, onClose }) {
     e.preventDefault();
     if (!(+f.amount > 0)) return;
     setBusy(true);
-    const base = {
-      amount: +f.amount, date: f.date, note: f.note.trim(),
-      createdBy: user.uid, createdByName: user.displayName || "Guest", createdAt: serverTimestamp(),
-    };
-    await addDoc(
-      collection(db, "businesses", code, isIn ? "contributions" : "expenses"),
-      isIn ? { ...base, partnerId: f.partnerId } : { ...base, category: f.category, title: f.title.trim() || f.category }
+    const base = { amount: +f.amount, date: f.date, note: f.note.trim() };
+    await store.addEntry(
+      code,
+      isIn ? "contributions" : "expenses",
+      isIn ? { ...base, partnerId: f.partnerId } : { ...base, category: f.category, title: f.title.trim() || f.category },
+      user
     );
     onClose();
   }
@@ -96,19 +92,12 @@ export default function Business() {
   const [copied, setCopied] = useState("");
   const member = !!biz?.memberUids?.includes(user.uid);
 
-  useEffect(
-    () => onSnapshot(doc(db, "businesses", code), (s) => setBiz(s.exists() ? { id: s.id, ...s.data() } : null), () => setBiz(null)),
-    [code]
-  );
+  useEffect(() => store.watchBusiness(code, setBiz), [code]);
 
   useEffect(() => {
     if (!member) return;
-    const watch = (name, set) =>
-      onSnapshot(query(collection(db, "businesses", code, name), orderBy("date", "desc")), (s) =>
-        set(s.docs.map((d) => ({ id: d.id, ...d.data() })))
-      );
-    const a = watch("contributions", setIns);
-    const b = watch("expenses", setOuts);
+    const a = store.watchEntries(code, "contributions", setIns);
+    const b = store.watchEntries(code, "expenses", setOuts);
     return () => { a(); b(); };
   }, [member, code]);
 
@@ -134,7 +123,7 @@ export default function Business() {
       <div className="empty">
         <h3>Join {biz.name}</h3>
         <p>You have been invited to this business with {biz.partners.length} partners.</p>
-        <button className="btn primary" onClick={() => updateDoc(doc(db, "businesses", code), { memberUids: arrayUnion(user.uid) })}>
+        <button className="btn primary" onClick={() => store.joinBusiness(code, user.uid)}>
           Join business
         </button>
       </div>
@@ -142,7 +131,7 @@ export default function Business() {
 
   const cur = biz.currency;
   const pname = (id) => biz.partners.find((p) => p.id === id)?.name || "Partner";
-  const remove = (col) => (id) => confirm("Delete this entry?") && deleteDoc(doc(db, "businesses", code, col, id));
+  const remove = (col) => (id) => confirm("Delete this entry?") && store.deleteEntry(code, col, id);
 
   return (
     <>

@@ -1,12 +1,11 @@
 import { createContext, useContext, useEffect, useState } from "react";
-import { onAuthStateChanged } from "firebase/auth";
-import { auth } from "./firebase";
+import { store } from "./data";
 
 const Ctx = createContext(null);
 export const useAuth = () => useContext(Ctx); // undefined = loading, null = signed out
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(undefined);
-  useEffect(() => onAuthStateChanged(auth, setUser), []);
+  useEffect(() => store.onAuth(setUser), []);
   return <Ctx.Provider value={user}>{children}</Ctx.Provider>;
 }

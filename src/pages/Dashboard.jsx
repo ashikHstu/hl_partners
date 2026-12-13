@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { collection, doc, getDoc, onSnapshot, query, serverTimestamp, setDoc, where } from "firebase/firestore";
 import { ChevronRight, KeyRound, Plus, Users } from "lucide-react";
-import { db } from "../firebase";
+import { store } from "../data";
 import { useAuth } from "../auth";
-import { CURRENCIES, genCode } from "../lib";
+import { CURRENCIES } from "../lib";
 import Modal from "../Modal";
 
 export default function Dashboard() {
@@ -20,8 +19,7 @@ export default function Dashboard() {
   const [err, setErr] = useState("");
 
   useEffect(() => {
-    const q = query(collection(db, "businesses"), where("memberUids", "array-contains", user.uid));
-    return onSnapshot(q, (s) => setList(s.docs.map((d) => ({ id: d.id, ...d.data() }))), (e) => setErr(e.message));
+    return store.watchMyBusinesses(user.uid, setList, (e) => setErr(e.message));
   }, [user.uid]);
 
   async function create(e) {
@@ -29,15 +27,10 @@ export default function Dashboard() {
     setBusy(true);
     setErr("");
     try {
-      let code;
-      do { code = genCode(); } while ((await getDoc(doc(db, "businesses", code))).exists());
-      await setDoc(doc(db, "businesses", code), {
+      const code = await store.createBusiness(user, {
         name: name.trim(),
         currency,
         partners: partners.map((n, i) => ({ id: "p" + (i + 1), name: n.trim() || `Partner ${i + 1}` })),
-        ownerUid: user.uid,
-        memberUids: [user.uid],
-        createdAt: serverTimestamp(),
       });
       nav(`/b/${code}`);
     } catch (e2) {
